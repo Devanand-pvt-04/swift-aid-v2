@@ -1,5 +1,3 @@
-import { getSession } from "@/lib/getSession";
-import { redirect } from "next/navigation";
 import Navbar from "@/components/NavBar";
 
 export default async function PatientLayout({
@@ -7,12 +5,6 @@ export default async function PatientLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getSession();
-
-  if (!session || session.user.role !== "doctor") {
-    redirect("/");
-  }
-
   return (
     <>
       <Navbar role="doctor" />
