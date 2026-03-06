@@ -31,7 +31,6 @@ export default function Navbar({ role }: NavbarProps) {
   return (
     <nav className="sticky top-0 z-50 backdrop-blur-xl bg-slate-950/70 border-b border-white/10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-        
         {/* Logo */}
         <Link
           href={`/${role}`}
@@ -43,16 +42,17 @@ export default function Navbar({ role }: NavbarProps) {
         {/* Desktop Navigation */}
         <div className="hidden md:flex items-center gap-8">
           {links?.map((link: any) => {
-            const isActive = pathname === link.href;
+            const isActive =
+              pathname === link.href ||
+              (link.href !== `/${role}` &&
+                pathname.startsWith(link.href.replace(/s$/, "")));
 
             return (
               <Link
                 key={link.href}
                 href={link.href}
                 className={`text-sm transition-colors ${
-                  isActive
-                    ? "text-cyan-400"
-                    : "text-slate-300 hover:text-white"
+                  isActive ? "text-cyan-400" : "text-slate-300 hover:text-white"
                 }`}
               >
                 {link.name}
@@ -99,7 +99,10 @@ export default function Navbar({ role }: NavbarProps) {
             className="md:hidden px-4 pb-4 space-y-4 bg-slate-950/95 border-t border-white/10"
           >
             {links?.map((link: any) => {
-              const isActive = pathname === link.href;
+              const isActive =
+                pathname === link.href ||
+                (link.href !== `/${role}` &&
+                  pathname.startsWith(link.href.replace(/s$/, "")));
 
               return (
                 <Link
