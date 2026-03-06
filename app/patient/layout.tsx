@@ -1,18 +1,14 @@
-import { getSession } from "@/lib/getSession";
-import { redirect } from "next/navigation";
 import Navbar from "@/components/NavBar";
 
-export default async function PatientLayout({ children }: { children: React.ReactNode }) {
-  const session = await getSession();
-
-  if (!session || session.user.role !== "patient") {
-    redirect("/");
-  }
-
+export default async function PatientLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <>
       <Navbar role="patient" />
-      <div className="p-6">{children}</div>
+      <div>{children}</div>
     </>
   );
 }

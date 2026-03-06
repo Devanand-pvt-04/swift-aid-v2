@@ -2,6 +2,7 @@ export const roleNavigation = {
   patient: [
     { name: "Dashboard", href: "/patient" },
     { name: "Video Call", href: "/patient/call" },
+    { name: "Vitals", href: "/patient/vitals" },
     { name: "Appointments", href: "/patient/appointments" },
     { name: "Records", href: "/patient/records" },
   ],
