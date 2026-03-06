@@ -24,7 +24,7 @@ export interface StreamConfig {
   label: string;
 }
 
-const socket: Socket = io("http://localhost:3001");
+const socket: Socket = io();
 
 const configuration = {
   iceServers: [{ urls: "stun:stun.l.google.com:19302" }],

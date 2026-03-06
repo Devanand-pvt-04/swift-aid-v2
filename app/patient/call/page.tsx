@@ -9,5 +9,9 @@ export default async function PatientCallPage() {
     redirect("/");
   }
 
-  return <PatientRoom patientId={session.user.id} />;
+  return (
+    <div className="h-[calc(100vh-80px)] w-full overflow-hidden flex flex-col px-4 pt-8 pb-4">
+      <PatientRoom patientId={session.user.id} />
+    </div>
+  );
 }

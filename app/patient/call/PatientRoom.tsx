@@ -11,7 +11,7 @@ import { VideoArea } from "@/components/VideoArea";
 // Types
 import type { StreamType, ChatMessage, StreamConfig } from "@/components/types";
 
-const socket: Socket = io("http://localhost:3001");
+const socket: Socket = io();
 
 const configuration = {
   iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
@@ -431,7 +431,9 @@ export default function PatientRoom({ patientId }: { patientId: string }) {
 
   return (
     // UPDATED: Used h-[calc(100vh-130px)] to prevent scrolling, added rounded-xl
-    <div className="relative h-[calc(100vh-130px)] w-full flex flex-col bg-gray-900 text-white rounded-xl overflow-hidden shadow-2xl">
+    // This replaces your h-[calc(100vh-130px)] line
+    <div className="relative flex-1 w-full flex flex-col bg-gray-900 text-white rounded-xl overflow-hidden shadow-2xl min-h-0">
+      {" "}
       {/* UPDATED: Center-top notification, moved down a bit and styled elegantly */}
       {notification && (
         <div className="absolute top-6 left-1/2 transform -translate-x-1/2 bg-gray-800/95 backdrop-blur-sm border border-gray-600 text-gray-100 px-6 py-3 rounded-full shadow-2xl z-50 flex items-center gap-3">
@@ -441,7 +443,6 @@ export default function PatientRoom({ patientId }: { patientId: string }) {
           </span>
         </div>
       )}
-
       {/* UPDATED: Chat notification moved lower into the controls bar area */}
       {/* UPDATED: One space between labels and matching grey theme */}
       {chatNotification && (
@@ -471,7 +472,6 @@ export default function PatientRoom({ patientId }: { patientId: string }) {
           </button>
         </div>
       )}
-
       {/* Header bar */}
       <div className="flex justify-between items-center p-4 bg-gray-800 border-b border-gray-700">
         <h1 className="text-xl font-bold tracking-tight">Consultation Room</h1>
@@ -479,7 +479,6 @@ export default function PatientRoom({ patientId }: { patientId: string }) {
           ID: {patientId}
         </span>
       </div>
-
       <div className="flex-1 flex overflow-hidden relative">
         <VideoArea
           streamActive={streamActive}
@@ -499,7 +498,6 @@ export default function PatientRoom({ patientId }: { patientId: string }) {
           />
         )}
       </div>
-
       {streamActive && (
         <ControlsBar
           isMuted={isMuted}
