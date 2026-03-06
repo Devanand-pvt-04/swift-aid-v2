@@ -10,7 +10,7 @@ export default async function PatientCallPage() {
   }
 
   return (
-    <div className="h-[calc(100vh-80px)] w-full overflow-hidden flex flex-col px-4 pt-8 pb-4">
+    <div className="h-[calc(100vh-130px)] w-full overflow-hidden">
       <PatientRoom patientId={session.user.id} />
     </div>
   );
