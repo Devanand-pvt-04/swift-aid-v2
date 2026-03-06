@@ -1,192 +1,21 @@
 "use client";
 
-import {
-  useEffect,
-  useRef,
-  useState,
-  FormEvent,
-  useCallback,
-  useMemo,
-} from "react";
+import { useEffect, useRef, useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { socket } from "@/lib/socket";
-import { motion, AnimatePresence } from "framer-motion";
 
 import { ChatPanel } from "@/components/ChatPanel";
 import { ControlsBar } from "@/components/ControlsBar";
 import { VideoArea } from "@/components/VideoArea";
 
+// Types
 import type { StreamType, ChatMessage, StreamConfig } from "@/components/types";
 
-// ─── WebRTC config ────────────────────────────────────────────────────────────
-
 const configuration = {
-  iceServers: [
-    { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" },
-  ],
+  iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
 };
 
-// ─── Sub-components ───────────────────────────────────────────────────────────
-
-/** Animated toast notification */
-function Toast({ message, onDone }: { message: string; onDone: () => void }) {
-  useEffect(() => {
-    const t = setTimeout(onDone, 4000);
-    return () => clearTimeout(t);
-  }, [onDone]);
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: -16, scale: 0.95 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -10, scale: 0.97 }}
-      transition={{ type: "spring", damping: 22, stiffness: 280 }}
-      className="flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-medium"
-      style={{
-        background: "rgba(6,12,24,0.92)",
-        border: "1px solid rgba(34,211,238,0.25)",
-        backdropFilter: "blur(20px)",
-        boxShadow: "0 8px 32px rgba(0,0,0,0.5), 0 0 0 1px rgba(34,211,238,0.06) inset",
-        color: "#e2e8f0",
-      }}
-    >
-      <span className="w-2 h-2 rounded-full shrink-0 animate-pulse" style={{ background: "#22d3ee" }} />
-      {message}
-    </motion.div>
-  );
-}
-
-/** Floating chat message preview */
-function ChatToast({
-  data,
-  onDone,
-}: {
-  data: { sender: string; text: string };
-  onDone: () => void;
-}) {
-  useEffect(() => {
-    const t = setTimeout(onDone, 8000);
-    return () => clearTimeout(t);
-  }, [onDone]);
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, x: 20 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: 20 }}
-      transition={{ type: "spring", damping: 24, stiffness: 300 }}
-      className="max-w-[240px] rounded-2xl overflow-hidden"
-      style={{
-        background: "rgba(6,12,24,0.95)",
-        border: "1px solid rgba(34,211,238,0.18)",
-        backdropFilter: "blur(20px)",
-        boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
-      }}
-    >
-      <div className="px-4 py-2 flex items-center gap-2 border-b" style={{ borderColor: "rgba(34,211,238,0.1)" }}>
-        <div className="w-5 h-5 rounded-lg flex items-center justify-center" style={{ background: "rgba(34,211,238,0.12)" }}>
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" strokeWidth="2.5">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-          </svg>
-        </div>
-        <span className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: "#22d3ee" }}>
-          {data.sender}
-        </span>
-      </div>
-      <p className="px-4 py-2.5 text-xs leading-relaxed" style={{ color: "#94a3b8" }}>
-        {data.text.length > 80 ? `${data.text.slice(0, 80)}…` : data.text}
-      </p>
-    </motion.div>
-  );
-}
-
-/** Pre-call lobby screen */
-function LobbyScreen({ onStart }: { onStart: () => void }) {
-  return (
-    <motion.div
-      className="absolute inset-0 flex flex-col items-center justify-center z-10"
-      style={{ background: "rgba(3,8,15,0.97)" }}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0, scale: 0.98 }}
-      transition={{ duration: 0.4 }}
-    >
-      {/* Background grid */}
-      <div className="absolute inset-0 opacity-[0.03]" style={{
-        backgroundImage: "linear-gradient(rgba(34,211,238,1) 1px, transparent 1px), linear-gradient(90deg, rgba(34,211,238,1) 1px, transparent 1px)",
-        backgroundSize: "60px 60px"
-      }} />
-
-      {/* Orb */}
-      <motion.div
-        className="absolute rounded-full pointer-events-none"
-        style={{ width: 500, height: 500, background: "radial-gradient(circle, rgba(8,145,178,0.12) 0%, transparent 70%)", filter: "blur(40px)" }}
-        animate={{ scale: [1, 1.08, 1] }}
-        transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
-      />
-
-      <div className="relative text-center px-6">
-        {/* Icon */}
-        <motion.div
-          className="w-20 h-20 rounded-3xl flex items-center justify-center mx-auto mb-7"
-          style={{
-            background: "rgba(8,145,178,0.1)",
-            border: "1px solid rgba(34,211,238,0.2)",
-            boxShadow: "0 0 60px rgba(8,145,178,0.12)",
-          }}
-          animate={{ y: [0, -6, 0] }}
-          transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-        >
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" strokeWidth="1.5">
-            <path d="M15 10l4.553-2.069A1 1 0 0 1 21 8.847v6.306a1 1 0 0 1-1.447.894L15 14M3 8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-          </svg>
-        </motion.div>
-
-        <h2 className="text-2xl font-bold mb-2" style={{ color: "#f1f5f9", fontFamily: "'Syne', sans-serif", letterSpacing: "-0.02em" }}>
-          Ready to connect?
-        </h2>
-        <p className="text-sm mb-8 max-w-xs mx-auto" style={{ color: "#475569" }}>
-          Your camera and microphone will be activated when you join the consultation.
-        </p>
-
-        <motion.button
-          onClick={onStart}
-          whileHover={{ scale: 1.04, boxShadow: "0 12px 40px rgba(8,145,178,0.4)" }}
-          whileTap={{ scale: 0.97 }}
-          className="inline-flex items-center gap-3 px-8 py-3.5 rounded-2xl text-sm font-semibold text-white"
-          style={{
-            background: "linear-gradient(135deg, #0891b2, #2563eb)",
-            boxShadow: "0 4px 20px rgba(8,145,178,0.3)",
-          }}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <circle cx="12" cy="12" r="10" />
-            <polygon points="10,8 16,12 10,16" fill="currentColor" stroke="none" />
-          </svg>
-          Join Consultation
-        </motion.button>
-
-        <div className="flex items-center justify-center gap-6 mt-10">
-          {[
-            { icon: "🔒", label: "End-to-end encrypted" },
-            { icon: "🎙", label: "HD audio" },
-            { icon: "📹", label: "1080p video" },
-          ].map((b) => (
-            <div key={b.label} className="text-center">
-              <span className="text-base">{b.icon}</span>
-              <p className="text-[10px] mt-1 uppercase tracking-widest" style={{ color: "#334155" }}>{b.label}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
-// ─── Main Component ───────────────────────────────────────────────────────────
-
-export default function PatientCallRoom({ patientId }: { patientId: string }) {
+export default function PatientRoom({ patientId }: { patientId: string }) {
   const router = useRouter();
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -207,7 +36,7 @@ export default function PatientCallRoom({ patientId }: { patientId: string }) {
   const [isCameraOff, setIsCameraOff] = useState(false);
 
   const [isChatOpen, setIsChatOpen] = useState(false);
-  const isChatOpenRef = useRef(false);
+  const isChatOpenRef = useRef(isChatOpen);
 
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isRemoteScreenSharing, setIsRemoteScreenSharing] = useState(false);
@@ -220,45 +49,163 @@ export default function PatientCallRoom({ patientId }: { patientId: string }) {
   const [chatInput, setChatInput] = useState("");
 
   const [notification, setNotification] = useState<string | null>(null);
-  const [chatNotification, setChatNotification] = useState<{ sender: string; text: string } | null>(null);
+  const [chatNotification, setChatNotification] = useState<{
+    sender: string;
+    text: string;
+  } | null>(null);
   const [hasUnreadChat, setHasUnreadChat] = useState(false);
-
-  // Call duration timer
-  const [callDuration, setCallDuration] = useState(0);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
-
-  useEffect(() => {
-    if (hasRemoteUser && !timerRef.current) {
-      timerRef.current = setInterval(() => setCallDuration((d) => d + 1), 1000);
-    }
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [hasRemoteUser]);
-
-  const formatDuration = (s: number) => {
-    const m = Math.floor(s / 60).toString().padStart(2, "0");
-    const sec = (s % 60).toString().padStart(2, "0");
-    return `${m}:${sec}`;
-  };
 
   useEffect(() => {
     isChatOpenRef.current = isChatOpen;
     if (isChatOpen) setHasUnreadChat(false);
   }, [isChatOpen]);
 
-  // Video src assignment
   useEffect(() => {
-    if (localVideoRef.current) localVideoRef.current.srcObject = localStreamRef.current;
-    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remoteStreamRef.current;
-    if (localScreenVideoRef.current) localScreenVideoRef.current.srcObject = localScreenStreamRef.current;
-    if (remoteScreenVideoRef.current) remoteScreenVideoRef.current.srcObject = remoteScreenStreamRef.current;
-  }, [streamActive, hasRemoteUser, isScreenSharing, isRemoteScreenSharing]);
+    if (
+      localVideoRef.current &&
+      localVideoRef.current.srcObject !== localStreamRef.current
+    ) {
+      localVideoRef.current.srcObject = localStreamRef.current;
+    }
+    if (
+      remoteVideoRef.current &&
+      remoteVideoRef.current.srcObject !== remoteStreamRef.current
+    ) {
+      remoteVideoRef.current.srcObject = remoteStreamRef.current;
+    }
+    if (
+      localScreenVideoRef.current &&
+      localScreenVideoRef.current.srcObject !== localScreenStreamRef.current
+    ) {
+      localScreenVideoRef.current.srcObject = localScreenStreamRef.current;
+    }
+    if (
+      remoteScreenVideoRef.current &&
+      remoteScreenVideoRef.current.srcObject !== remoteScreenStreamRef.current
+    ) {
+      remoteScreenVideoRef.current.srcObject = remoteScreenStreamRef.current;
+    }
+  });
 
-  // Peer connection
-  const setupPeerConnection = useCallback((stream: MediaStream) => {
+  useEffect(() => {
+    socket.on("user-joined", async () => {
+      setNotification("Doctor has joined the room.");
+      setTimeout(() => setNotification(null), 4000);
+      await createOffer();
+    });
+
+    socket.on(
+      "offer",
+      async (offer: RTCSessionDescriptionInit) => await createAnswer(offer),
+    );
+
+    socket.on("answer", async (answer: RTCSessionDescriptionInit) => {
+      if (peerConnectionRef.current) {
+        try {
+          await peerConnectionRef.current.setRemoteDescription(answer);
+        } catch (e) {}
+      }
+    });
+
+    socket.on("ice-candidate", async (candidate: RTCIceCandidateInit) => {
+      if (peerConnectionRef.current) {
+        try {
+          await peerConnectionRef.current.addIceCandidate(candidate);
+        } catch (e) {}
+      }
+    });
+
+    socket.on("chat-message", (data: { message: string; id: string }) => {
+      // ONLY add if the message ID isn't already in our list
+      setChatMessages((prev) => {
+        const isDuplicate = prev.some((msg) => msg.id === data.id);
+        if (isDuplicate) return prev;
+
+        return [
+          ...prev,
+          {
+            sender: "remote",
+            text: data.message,
+            id: data.id,
+          },
+        ];
+      });
+
+      if (!isChatOpenRef.current) {
+        setHasUnreadChat(true);
+        setChatNotification({ sender: "Remote User", text: data.message });
+        setTimeout(() => setChatNotification(null), 8000);
+      }
+    });
+
+    socket.on("mute-status", (mutedState: boolean) =>
+      setIsRemoteMuted(mutedState),
+    );
+
+    socket.on("user-left", () => {
+      setNotification("Doctor has disconnected.");
+      setTimeout(() => setNotification(null), 4000);
+
+      if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
+      if (remoteScreenVideoRef.current)
+        remoteScreenVideoRef.current.srcObject = null;
+
+      setHasRemoteUser(false);
+      setIsRemoteScreenSharing(false);
+      setIsRemoteMuted(false);
+      remoteStreamRef.current = null;
+      remoteScreenStreamRef.current = null;
+      setActiveMainId("local");
+
+      if (peerConnectionRef.current) {
+        peerConnectionRef.current.close();
+        peerConnectionRef.current = null;
+      }
+
+      if (localStreamRef.current) {
+        setupPeerConnection(localStreamRef.current);
+      }
+    });
+
+    return () => {
+      socket.off("user-joined");
+      socket.off("offer");
+      socket.off("answer");
+      socket.off("ice-candidate");
+      socket.off("chat-message");
+      socket.off("mute-status");
+      socket.off("user-left");
+    };
+  }, []);
+
+  const startCamera = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: true,
+      });
+      localStreamRef.current = stream;
+      setupPeerConnection(stream);
+      socket.emit("join-room", patientId);
+      setStreamActive(true);
+    } catch (error) {
+      try {
+        const fallbackStream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: true,
+        });
+        localStreamRef.current = fallbackStream;
+        setupPeerConnection(fallbackStream);
+        socket.emit("join-room", patientId);
+        setStreamActive(true);
+      } catch (fallbackError) {}
+    }
+  };
+
+  const setupPeerConnection = (stream: MediaStream) => {
     const pc = new RTCPeerConnection(configuration);
     peerConnectionRef.current = pc;
+
     stream.getTracks().forEach((track) => pc.addTrack(track, stream));
 
     pc.ontrack = (event) => {
@@ -270,172 +217,200 @@ export default function PatientCallRoom({ patientId }: { patientId: string }) {
         remoteScreenStreamRef.current = event.streams[0];
         setIsRemoteScreenSharing(true);
         setActiveMainId("remoteScreen");
+
         event.streams[0].onremovetrack = () => {
           setIsRemoteScreenSharing(false);
           remoteScreenStreamRef.current = null;
-          if (remoteScreenVideoRef.current) remoteScreenVideoRef.current.srcObject = null;
+          if (remoteScreenVideoRef.current)
+            remoteScreenVideoRef.current.srcObject = null;
           setActiveMainId("remote");
         };
       }
     };
 
     pc.onicecandidate = (event) => {
-      if (event.candidate) socket.emit("ice-candidate", { roomId: patientId, candidate: event.candidate });
+      if (event.candidate) {
+        socket.emit("ice-candidate", {
+          roomId: patientId,
+          candidate: event.candidate,
+        });
+      }
     };
-  }, [patientId]);
+  };
 
-  const createOffer = useCallback(async () => {
-    const pc = peerConnectionRef.current;
-    if (!pc) return;
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
+  const createOffer = async () => {
+    if (!peerConnectionRef.current) return;
+    const offer = await peerConnectionRef.current.createOffer();
+    await peerConnectionRef.current.setLocalDescription(offer);
     socket.emit("offer", { roomId: patientId, offer });
-  }, [patientId]);
+  };
 
-  const createAnswer = useCallback(async (offer: RTCSessionDescriptionInit) => {
-    const pc = peerConnectionRef.current;
-    if (!pc) return;
-    await pc.setRemoteDescription(offer);
-    const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
+  const createAnswer = async (offer: RTCSessionDescriptionInit) => {
+    if (!peerConnectionRef.current) return;
+    await peerConnectionRef.current.setRemoteDescription(offer);
+    const answer = await peerConnectionRef.current.createAnswer();
+    await peerConnectionRef.current.setLocalDescription(answer);
     socket.emit("answer", { roomId: patientId, answer });
-  }, [patientId]);
+  };
 
-  // Socket events
-  useEffect(() => {
-    const handleUserJoined = async () => {
-      setNotification("Doctor has joined the consultation.");
-      setTimeout(() => setNotification(null), 4000);
-      await createOffer();
-    };
-    const handleOffer = async (offer: RTCSessionDescriptionInit) => await createAnswer(offer);
-    const handleAnswer = async (answer: RTCSessionDescriptionInit) => {
-      try { await peerConnectionRef.current?.setRemoteDescription(answer); } catch {}
-    };
-    const handleIceCandidate = async (candidate: RTCIceCandidateInit) => {
-      try { await peerConnectionRef.current?.addIceCandidate(candidate); } catch {}
-    };
-    const handleChat = (data: { message: string; id: string }) => {
-      setChatMessages((prev) => {
-        if (prev.some((msg) => msg.id === data.id)) return prev;
-        return [...prev, { sender: "remote", text: data.message, id: data.id }];
-      });
-      if (!isChatOpenRef.current) {
-        setHasUnreadChat(true);
-        setChatNotification({ sender: "Doctor", text: data.message });
-        setTimeout(() => setChatNotification(null), 8000);
+  const toggleMic = () => {
+    if (localStreamRef.current) {
+      const audioTrack = localStreamRef.current.getAudioTracks()[0];
+      if (audioTrack) {
+        audioTrack.enabled = !audioTrack.enabled;
+        setIsMuted(!audioTrack.enabled);
+        socket.emit("mute-status", {
+          roomId: patientId,
+          isMuted: !audioTrack.enabled,
+        });
       }
-    };
-
-    socket.on("user-joined", handleUserJoined);
-    socket.on("offer", handleOffer);
-    socket.on("answer", handleAnswer);
-    socket.on("ice-candidate", handleIceCandidate);
-    socket.on("chat-message", handleChat);
-    socket.on("mute-status", setIsRemoteMuted);
-
-    return () => {
-      socket.off("user-joined", handleUserJoined);
-      socket.off("offer", handleOffer);
-      socket.off("answer", handleAnswer);
-      socket.off("ice-candidate", handleIceCandidate);
-      socket.off("chat-message", handleChat);
-      socket.off("mute-status", setIsRemoteMuted);
-    };
-  }, [createOffer, createAnswer]);
-
-  // Start camera
-  const initializeStream = useCallback((stream: MediaStream) => {
-    localStreamRef.current = stream;
-    setupPeerConnection(stream);
-    socket.emit("join-room", patientId);
-    setStreamActive(true);
-  }, [patientId, setupPeerConnection]);
-
-  const startCamera = useCallback(async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1920 }, height: { ideal: 1080 } },
-        audio: true,
-      });
-      initializeStream(stream);
-    } catch {
-      const fallback = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      initializeStream(fallback);
     }
-  }, [initializeStream]);
+  };
 
-  // Controls
-  const toggleMic = useCallback(() => {
-    const track = localStreamRef.current?.getAudioTracks()[0];
-    if (!track) return;
-    track.enabled = !track.enabled;
-    const muted = !track.enabled;
-    setIsMuted(muted);
-    socket.emit("mute-status", { roomId: patientId, isMuted: muted });
-  }, [patientId]);
-
-  const toggleCamera = useCallback(() => {
-    const track = localStreamRef.current?.getVideoTracks()[0];
-    if (!track) return;
-    track.enabled = !track.enabled;
-    setIsCameraOff(!track.enabled);
-  }, []);
-
-  // Screen share
-  const stopScreenShare = useCallback(async () => {
-    const pc = peerConnectionRef.current;
-    if (screenSenderRef.current && pc) {
-      pc.removeTrack(screenSenderRef.current);
-      screenSenderRef.current = null;
-      await createOffer();
+  const toggleCamera = () => {
+    if (localStreamRef.current) {
+      const videoTrack = localStreamRef.current.getVideoTracks()[0];
+      if (videoTrack) {
+        videoTrack.enabled = !videoTrack.enabled;
+        setIsCameraOff(!videoTrack.enabled);
+      }
     }
-    localScreenStreamRef.current?.getTracks().forEach((t) => t.stop());
-    localScreenStreamRef.current = null;
-    if (localScreenVideoRef.current) localScreenVideoRef.current.srcObject = null;
-    setIsScreenSharing(false);
-    setActiveMainId(hasRemoteUser ? "remote" : "local");
-  }, [createOffer, hasRemoteUser]);
+  };
 
-  const toggleScreenShare = useCallback(async () => {
+  const toggleScreenShare = async () => {
     if (!isScreenSharing) {
-      const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
-      const track = screenStream.getVideoTracks()[0];
-      track.onended = stopScreenShare;
-      const pc = peerConnectionRef.current;
-      if (pc) {
-        screenSenderRef.current = pc.addTrack(track, screenStream);
-        await createOffer();
-      }
-      localScreenStreamRef.current = screenStream;
-      setIsScreenSharing(true);
-      setActiveMainId("localScreen");
+      try {
+        const screenStream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+        });
+        const screenTrack = screenStream.getVideoTracks()[0];
+
+        screenTrack.onended = () => stopScreenShare();
+
+        if (peerConnectionRef.current) {
+          screenSenderRef.current = peerConnectionRef.current.addTrack(
+            screenTrack,
+            screenStream,
+          );
+          await createOffer();
+        }
+
+        localScreenStreamRef.current = screenStream;
+        setIsScreenSharing(true);
+        setActiveMainId("localScreen");
+      } catch (error) {}
     } else {
       stopScreenShare();
     }
-  }, [isScreenSharing, createOffer, stopScreenShare]);
+  };
 
-  // Chat
+  const stopScreenShare = async () => {
+    if (screenSenderRef.current && peerConnectionRef.current) {
+      peerConnectionRef.current.removeTrack(screenSenderRef.current);
+      screenSenderRef.current = null;
+      await createOffer();
+    }
+    if (localScreenStreamRef.current) {
+      localScreenStreamRef.current.getTracks().forEach((t) => t.stop());
+      localScreenStreamRef.current = null;
+    }
+    if (localScreenVideoRef.current)
+      localScreenVideoRef.current.srcObject = null;
+
+    setIsScreenSharing(false);
+    setActiveMainId(hasRemoteUser ? "remote" : "local");
+  };
+
   const sendMessage = (e: FormEvent) => {
     e.preventDefault();
     if (!chatInput.trim()) return;
-    const id = Date.now() + Math.random().toString(36).substring(7);
-    socket.emit("chat-message", { roomId: patientId, message: chatInput, id });
-    setChatMessages((prev) => [...prev, { sender: "me", text: chatInput, id }]);
+
+    // Create a unique ID for this message
+    const messageId = Date.now() + Math.random().toString(36).substring(7);
+    const messageData = {
+      roomId: patientId,
+      message: chatInput,
+      id: messageId, // Add ID
+    };
+
+    socket.emit("chat-message", messageData);
+
+    // Add locally as "me"
+    setChatMessages((prev) => [
+      ...prev,
+      {
+        sender: "me",
+        text: chatInput,
+        id: messageId, // Store ID to prevent duplicates
+      },
+    ]);
+
     setChatInput("");
   };
 
-  // Streams config
-  const streamsConfig: StreamConfig[] = useMemo(() => [
-    { id: "local", active: streamActive, ref: localVideoRef, isMirror: true, isMuted: isMuted, label: "You" },
-    { id: "remote", active: hasRemoteUser, ref: remoteVideoRef, isMirror: false, isMuted: isRemoteMuted, label: "Doctor" },
-    { id: "localScreen", active: isScreenSharing, ref: localScreenVideoRef, isMirror: false, isMuted: false, label: "Your Screen" },
-    { id: "remoteScreen", active: isRemoteScreenSharing, ref: remoteScreenVideoRef, isMirror: false, isMuted: false, label: "Doctor's Screen" },
-  ], [streamActive, isMuted, hasRemoteUser, isRemoteMuted, isScreenSharing, isRemoteScreenSharing]);
+  const leaveCall = () => {
+    socket.emit("leave-room", patientId);
 
-  const activeStreams = useMemo(() => streamsConfig.filter((s) => s.active), [streamsConfig]);
+    if (localStreamRef.current)
+      localStreamRef.current.getTracks().forEach((t) => t.stop());
+    if (localScreenStreamRef.current)
+      localScreenStreamRef.current.getTracks().forEach((t) => t.stop());
+    if (peerConnectionRef.current) peerConnectionRef.current.close();
 
-  // Auto main video switch
+    setStreamActive(false);
+    setIsMuted(false);
+    setIsCameraOff(false);
+    setIsScreenSharing(false);
+    setIsRemoteScreenSharing(false);
+    setChatMessages([]);
+    setHasRemoteUser(false);
+    setActiveMainId("local");
+    setIsChatOpen(false);
+
+    localStreamRef.current = null;
+    remoteStreamRef.current = null;
+    localScreenStreamRef.current = null;
+    remoteScreenStreamRef.current = null;
+    screenSenderRef.current = null;
+  };
+
+  const streamsConfig: StreamConfig[] = [
+    {
+      id: "local",
+      active: streamActive,
+      ref: localVideoRef,
+      isMirror: true,
+      isMuted: isMuted,
+      label: "You",
+    },
+    {
+      id: "remote",
+      active: hasRemoteUser,
+      ref: remoteVideoRef,
+      isMirror: false,
+      isMuted: isRemoteMuted,
+      label: "Doctor",
+    },
+    {
+      id: "localScreen",
+      active: isScreenSharing,
+      ref: localScreenVideoRef,
+      isMirror: false,
+      isMuted: false,
+      label: "Your Screen",
+    },
+    {
+      id: "remoteScreen",
+      active: isRemoteScreenSharing,
+      ref: remoteScreenVideoRef,
+      isMirror: false,
+      isMuted: false,
+      label: "Doctor's Screen",
+    },
+  ];
+
+  const activeStreams = streamsConfig.filter((s) => s.active);
+
   useEffect(() => {
     if (streamActive && !activeStreams.find((s) => s.id === activeMainId)) {
       if (isRemoteScreenSharing) setActiveMainId("remoteScreen");
@@ -443,219 +418,98 @@ export default function PatientCallRoom({ patientId }: { patientId: string }) {
       else if (hasRemoteUser) setActiveMainId("remote");
       else setActiveMainId("local");
     }
-  }, [activeStreams, activeMainId, hasRemoteUser, isScreenSharing, isRemoteScreenSharing, streamActive]);
-
-  // Cleanup
-  useEffect(() => {
-    return () => { peerConnectionRef.current?.close(); };
-  }, []);
-
-  // ── UI ──────────────────────────────────────────────────────────────────────
+  }, [
+    activeStreams.length,
+    activeMainId,
+    hasRemoteUser,
+    isScreenSharing,
+    isRemoteScreenSharing,
+    streamActive,
+  ]);
 
   return (
-    <>
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Syne:wght@600;700&family=Space+Mono:wght@400;700&display=swap');
-        * { font-family: 'DM Sans', sans-serif; }
-      `}</style>
-
-      <div
-        className="relative flex-1 w-full flex flex-col overflow-hidden min-h-0"
-        style={{ background: "#03080f" }}
-      >
-        {/* Background grid */}
-        <div className="absolute inset-0 opacity-[0.025] pointer-events-none" style={{
-          backgroundImage: "linear-gradient(rgba(34,211,238,1) 1px, transparent 1px), linear-gradient(90deg, rgba(34,211,238,1) 1px, transparent 1px)",
-          backgroundSize: "60px 60px"
-        }} />
-
-        {/* ── Header bar ── */}
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-          className="relative z-20 flex items-center justify-between px-5 py-3 shrink-0"
-          style={{
-            background: "rgba(6,12,24,0.85)",
-            borderBottom: "1px solid rgba(34,211,238,0.08)",
-            backdropFilter: "blur(20px)",
-          }}
-        >
-          {/* Left — brand + title */}
-          <div className="flex items-center gap-3">
-            <div className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0" style={{ background: "linear-gradient(135deg, rgba(8,145,178,0.4), rgba(37,99,235,0.4))", border: "1px solid rgba(34,211,238,0.25)" }}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" strokeWidth="2"><path d="M3 12h3l3-9 3 18 3-9h3" /></svg>
-            </div>
-            <div>
-              <h1 className="text-sm font-bold leading-none" style={{ color: "#e2e8f0", fontFamily: "'Syne', sans-serif" }}>
-                Consultation Room
-              </h1>
-              <p className="text-[11px] mt-0.5 font-mono" style={{ color: "#334155" }}>
-                {patientId}
-              </p>
-            </div>
-          </div>
-
-          {/* Center — live indicator + timer */}
-          <div className="flex items-center gap-4">
-            {hasRemoteUser && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl"
-                style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.25)" }}
-              >
-                <motion.span
-                  className="w-2 h-2 rounded-full"
-                  style={{ background: "#ef4444" }}
-                  animate={{ opacity: [1, 0.3, 1] }}
-                  transition={{ duration: 1.5, repeat: Infinity }}
-                />
-                <span className="text-xs font-bold" style={{ color: "#f87171", fontFamily: "'Space Mono', monospace" }}>
-                  LIVE · {formatDuration(callDuration)}
-                </span>
-              </motion.div>
-            )}
-
-            {/* Connection status */}
-            <div className="hidden sm:flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: streamActive ? "#22d3ee" : "#334155" }} />
-              <span className="text-[11px] uppercase tracking-widest" style={{ color: streamActive ? "#22d3ee" : "#334155" }}>
-                {streamActive ? "Connected" : "Idle"}
+    // UPDATED: Used h-[calc(100vh-130px)] to prevent scrolling, added rounded-xl
+    // This replaces your h-[calc(100vh-130px)] line
+    <div className="relative flex-1 w-full flex flex-col bg-gray-900 text-white rounded-xl overflow-hidden shadow-2xl min-h-0">
+      {" "}
+      {/* UPDATED: Center-top notification, moved down a bit and styled elegantly */}
+      {notification && (
+        <div className="absolute top-6 left-1/2 transform -translate-x-1/2 bg-gray-800/95 backdrop-blur-sm border border-gray-600 text-gray-100 px-6 py-3 rounded-full shadow-2xl z-50 flex items-center gap-3">
+          <span className="w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse"></span>
+          <span className="font-medium text-sm tracking-wide">
+            {notification}
+          </span>
+        </div>
+      )}
+      {/* UPDATED: Chat notification moved lower into the controls bar area */}
+      {/* UPDATED: One space between labels and matching grey theme */}
+      {chatNotification && (
+        <div className="absolute bottom-24 right-1/2 translate-x-1/2 md:translate-x-0 md:right-8 bg-gray-900/95 backdrop-blur-md border border-gray-700 text-gray-100 px-5 py-4 rounded-xl shadow-2xl z-50 flex items-center gap-4 min-w-[300px] animate-in fade-in slide-in-from-bottom-2 duration-500">
+          <div className="flex-1 overflow-hidden">
+            <div className="flex items-center gap-2 mb-1">
+              {/* Grouped for 'one space' look */}
+              <span className="font-bold text-[10px] uppercase tracking-wider text-cyan-400">
+                New Message
+              </span>
+              <span className="text-[10px] text-gray-500 font-medium">
+                from {chatNotification.sender}
               </span>
             </div>
+            <p className="text-sm text-gray-200 truncate pr-2">
+              {chatNotification.text}
+            </p>
           </div>
-
-          {/* Right — end call quick button */}
-          {streamActive && (
-            <motion.button
-              onClick={() => router.push("/")}
-              whileHover={{ scale: 1.04 }}
-              whileTap={{ scale: 0.96 }}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold"
-              style={{ background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.3)", color: "#f87171" }}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07C9.44 17.25 8 15.76 6.88 14" />
-                <line x1="1" y1="1" x2="23" y2="23" />
-              </svg>
-              <span className="hidden sm:inline">End Call</span>
-            </motion.button>
-          )}
-        </motion.div>
-
-        {/* ── Main content area ── */}
-        <div className="flex-1 flex overflow-hidden relative">
-          <AnimatePresence mode="wait">
-            {!streamActive ? (
-              <LobbyScreen key="lobby" onStart={startCamera} />
-            ) : (
-              <motion.div
-                key="call"
-                className="flex-1 flex overflow-hidden"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.4 }}
-              >
-                {/* Video area */}
-                <div className="flex-1 relative overflow-hidden">
-                  <VideoArea
-                    streamActive={streamActive}
-                    activeStreams={activeStreams}
-                    activeMainId={activeMainId}
-                    setActiveMainId={setActiveMainId}
-                    startCamera={startCamera}
-                  />
-
-                  {/* Thumbnail strip gutter label */}
-                  {activeStreams.length > 1 && (
-                    <div className="absolute bottom-24 left-3 z-10">
-                      <span className="text-[10px] uppercase tracking-widest px-2 py-0.5 rounded-lg" style={{ background: "rgba(6,12,24,0.8)", color: "#334155", border: "1px solid rgba(51,65,85,0.4)" }}>
-                        Participants
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Chat panel */}
-                <AnimatePresence>
-                  {isChatOpen && (
-                    <motion.div
-                      key="chat"
-                      initial={{ width: 0, opacity: 0 }}
-                      animate={{ width: 320, opacity: 1 }}
-                      exit={{ width: 0, opacity: 0 }}
-                      transition={{ type: "spring", damping: 28, stiffness: 280 }}
-                      className="overflow-hidden shrink-0"
-                      style={{
-                        background: "rgba(6,12,24,0.92)",
-                        borderLeft: "1px solid rgba(34,211,238,0.1)",
-                        backdropFilter: "blur(20px)",
-                      }}
-                    >
-                      <ChatPanel
-                        chatMessages={chatMessages}
-                        chatInput={chatInput}
-                        setChatInput={setChatInput}
-                        sendMessage={sendMessage}
-                        closeChat={() => setIsChatOpen(false)}
-                      />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          <button
+            onClick={() => {
+              setIsChatOpen(true);
+              setChatNotification(null);
+            }}
+            className="text-xs font-bold text-cyan-400 hover:text-cyan-300 transition-colors bg-cyan-400/10 px-3 py-1.5 rounded-lg border border-cyan-400/20"
+          >
+            Reply
+          </button>
         </div>
-
-        {/* ── Controls bar ── */}
-        <AnimatePresence>
-          {streamActive && (
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 20 }}
-              transition={{ type: "spring", damping: 26, stiffness: 280 }}
-              className="relative z-20 shrink-0"
-              style={{
-                background: "rgba(6,12,24,0.9)",
-                borderTop: "1px solid rgba(34,211,238,0.07)",
-                backdropFilter: "blur(20px)",
-              }}
-            >
-              <ControlsBar
-                isMuted={isMuted}
-                isCameraOff={isCameraOff}
-                isScreenSharing={isScreenSharing}
-                isChatOpen={isChatOpen}
-                hasUnreadChat={hasUnreadChat}
-                toggleMic={toggleMic}
-                toggleCamera={toggleCamera}
-                toggleScreenShare={toggleScreenShare}
-                setIsChatOpen={setIsChatOpen}
-                leaveCall={() => router.push("/")}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* ── Toast overlays ── */}
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-2 pointer-events-none">
-          <AnimatePresence>
-            {notification && (
-              <Toast key="notif" message={notification} onDone={() => setNotification(null)} />
-            )}
-          </AnimatePresence>
-        </div>
-
-        <div className="absolute bottom-24 right-4 z-30 flex flex-col items-end gap-2 pointer-events-none">
-          <AnimatePresence>
-            {chatNotification && !isChatOpen && (
-              <ChatToast key="chat-notif" data={chatNotification} onDone={() => setChatNotification(null)} />
-            )}
-          </AnimatePresence>
-        </div>
+      )}
+      {/* Header bar */}
+      <div className="flex justify-between items-center p-4 bg-gray-800 border-b border-gray-700">
+        <h1 className="text-xl font-bold tracking-tight">Consultation Room</h1>
+        <span className="bg-gray-700 px-3 py-1 rounded-md text-gray-300 text-xs font-mono">
+          ID: {patientId}
+        </span>
       </div>
-    </>
+      <div className="flex-1 flex overflow-hidden relative">
+        <VideoArea
+          streamActive={streamActive}
+          activeStreams={activeStreams}
+          activeMainId={activeMainId}
+          setActiveMainId={setActiveMainId}
+          startCamera={startCamera}
+        />
+
+        {streamActive && isChatOpen && (
+          <ChatPanel
+            chatMessages={chatMessages}
+            chatInput={chatInput}
+            setChatInput={setChatInput}
+            sendMessage={sendMessage}
+            closeChat={() => setIsChatOpen(false)}
+          />
+        )}
+      </div>
+      {streamActive && (
+        <ControlsBar
+          isMuted={isMuted}
+          isCameraOff={isCameraOff}
+          isScreenSharing={isScreenSharing}
+          isChatOpen={isChatOpen}
+          hasUnreadChat={hasUnreadChat}
+          toggleMic={toggleMic}
+          toggleCamera={toggleCamera}
+          toggleScreenShare={toggleScreenShare}
+          setIsChatOpen={setIsChatOpen}
+          leaveCall={leaveCall}
+        />
+      )}
+    </div>
   );
 }
